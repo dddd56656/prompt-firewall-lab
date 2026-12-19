@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "prompt-firewall-lab"
+version = "1.0.0"
+description = "Pure-stdlib 6-layer prompt firewall, BOM-safe MCP server, zero-CDN arena UI, and 3-profile evaluation benchmark."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "苏炜炜 (Weiwei Su)" }]
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+prompt-firewall = "firewall.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["firewall*"]
+
+[tool.setuptools.package-data]
+firewall = ["static/*.html"]

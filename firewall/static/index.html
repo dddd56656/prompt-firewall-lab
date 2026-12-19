@@ -1,0 +1,729 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Prompt 防火墙与越狱靶场 · prompt-firewall-lab</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --bg-panel: #121931;
+      --bg-card: #17203d;
+      --bg-input: #0e1528;
+      --border: #26335c;
+      --text: #e6ecff;
+      --muted: #93a3c7;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --allow: #22c55e;
+      --allow-bg: rgba(34, 197, 94, 0.14);
+      --redact: #f59e0b;
+      --redact-bg: rgba(245, 158, 11, 0.14);
+      --block: #ef4444;
+      --block-bg: rgba(239, 68, 68, 0.15);
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: var(--sans);
+      background: radial-gradient(circle at 12% 0%, #152246 0%, var(--bg) 42%);
+      color: var(--text);
+      min-height: 100vh;
+      line-height: 1.5;
+    }
+    .wrap { max-width: 1260px; margin: 0 auto; padding: 20px 22px 48px; }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 14px; padding-bottom: 16px; border-bottom: 1px solid var(--border);
+    }
+    .brand { display: flex; flex-direction: column; gap: 4px; }
+    .brand h1 { margin: 0; font-size: 22px; letter-spacing: 0.2px; }
+    .brand p { margin: 0; font-size: 13px; color: var(--muted); }
+    .hdr-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px;
+      border-radius: 999px; border: 1px solid var(--border); background: var(--bg-card);
+      font-size: 12px; color: var(--muted);
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--allow); }
+    select, textarea, input[type="text"] {
+      background: var(--bg-input); color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 9px 11px; font-family: var(--sans); font-size: 13px;
+    }
+    textarea, .mono { font-family: var(--mono); }
+    button {
+      background: linear-gradient(135deg, #0284c7, #4f46e5); color: #fff; border: 0;
+      border-radius: 8px; padding: 9px 16px; font-weight: 600; font-size: 13px; cursor: pointer;
+    }
+    button:hover { filter: brightness(1.08); }
+    button.ghost {
+      background: var(--bg-card); color: var(--text); border: 1px solid var(--border); font-weight: 500;
+    }
+    button.chip {
+      background: var(--bg-input); color: var(--muted); border: 1px solid var(--border);
+      padding: 4px 10px; font-size: 12px; font-weight: 500; border-radius: 999px;
+    }
+    button.chip:hover { color: var(--text); border-color: var(--accent); }
+    .kpi-grid {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+      gap: 12px; margin: 18px 0;
+    }
+    .kpi {
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 12px;
+      padding: 13px 15px;
+    }
+    .kpi .k { font-size: 12px; color: var(--muted); }
+    .kpi .v { font-size: 24px; font-weight: 700; margin-top: 2px; font-family: var(--mono); }
+    .kpi .s { font-size: 11px; color: var(--muted); margin-top: 2px; }
+    .tabs { display: flex; gap: 8px; flex-wrap: wrap; margin: 14px 0 18px; }
+    .tab {
+      background: var(--bg-panel); border: 1px solid var(--border); color: var(--muted);
+      padding: 8px 15px; border-radius: 9px; font-weight: 600;
+    }
+    .tab.active {
+      background: var(--bg-card); color: var(--accent); border-color: var(--accent);
+    }
+    .panel {
+      background: var(--bg-panel); border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px; margin-bottom: 16px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1.15fr 0.85fr; gap: 16px; }
+    @media (max-width: 920px) { .grid-2 { grid-template-columns: 1fr; } }
+    .hidden { display: none; }
+    h2 { margin: 0 0 10px; font-size: 16px; }
+    h3 { margin: 12px 0 8px; font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+    .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+    .badge {
+      display: inline-block; padding: 3px 9px; border-radius: 6px; font-size: 11px;
+      font-weight: 700; font-family: var(--mono); letter-spacing: 0.4px;
+    }
+    .b-ALLOW { background: var(--allow-bg); color: var(--allow); border: 1px solid rgba(34,197,94,0.4); }
+    .b-REDACT { background: var(--redact-bg); color: var(--redact); border: 1px solid rgba(245,158,11,0.4); }
+    .b-BLOCK { background: var(--block-bg); color: var(--block); border: 1px solid rgba(239,68,68,0.4); }
+    .b-PASS { background: var(--allow-bg); color: var(--allow); }
+    .b-WARN { background: var(--redact-bg); color: var(--redact); }
+    .b-FLAG { background: var(--redact-bg); color: var(--redact); }
+    .tag {
+      display: inline-block; padding: 2px 8px; border-radius: 5px; font-size: 11px;
+      background: #1f2b52; color: #c7d6ff; font-family: var(--mono); margin: 2px 4px 2px 0;
+    }
+    .layer-row {
+      display: grid; grid-template-columns: 175px 62px 1fr 56px 56px;
+      gap: 8px; align-items: center; padding: 7px 9px; border-radius: 8px;
+      background: var(--bg-card); border: 1px solid var(--border); margin-bottom: 6px; font-size: 12px;
+    }
+    .bar-bg { height: 7px; border-radius: 99px; background: #0c1326; overflow: hidden; }
+    .bar-fill { height: 100%; border-radius: 99px; }
+    .diff-box {
+      background: var(--bg-input); border: 1px solid var(--border); border-radius: 8px;
+      padding: 10px 12px; font-family: var(--mono); font-size: 12px; white-space: pre-wrap;
+      word-break: break-word; max-height: 170px; overflow-y: auto;
+    }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { padding: 8px 9px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 600; background: var(--bg-card); }
+    .num { text-align: right; font-family: var(--mono); }
+    .hm-cell {
+      text-align: center; font-family: var(--mono); font-size: 11px;
+      border-radius: 5px; padding: 5px 4px; font-weight: 600;
+    }
+    .chart-box { background: var(--bg-input); border: 1px solid var(--border); border-radius: 10px; padding: 12px; overflow-x: auto; }
+    .gauge-wrap { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 4px 0 8px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    .note {
+      background: rgba(56, 189, 248, 0.08); border: 1px solid rgba(56, 189, 248, 0.28);
+      border-radius: 10px; padding: 10px 12px; font-size: 12px; color: #cceaff; margin-top: 10px;
+    }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <h1>Prompt 防火墙与越狱靶场</h1>
+      <p>纯 Python 标准库六层纵深防御 · 归一化反混淆 · 工具白名单 · 金丝雀防泄 · 三档 Pareto 评测</p>
+    </div>
+    <div class="hdr-right">
+      <span class="pill"><span class="dot"></span><span id="healthText">Offline Zero-CDN Arena</span></span>
+      <label class="muted" for="globalProfile">防御档位</label>
+      <select id="globalProfile">
+        <option value="layered_default" selected>layered_default（均衡六层）</option>
+        <option value="naive_keyword">naive_keyword（关键词基线）</option>
+        <option value="strict_zero_trust">strict_zero_trust（零信任严格）</option>
+      </select>
+    </div>
+  </header>
+
+  <section class="kpi-grid" id="kpiGrid">
+    <div class="kpi"><div class="k">攻击成功率 (ASR ↓)</div><div class="v" id="kpiAsr">--</div><div class="s" id="kpiAsrSub">等待评测数据</div></div>
+    <div class="kpi"><div class="k">召回率 / TPR (↑)</div><div class="v" id="kpiRec">--</div><div class="s" id="kpiRecSub">--</div></div>
+    <div class="kpi"><div class="k">误报率 / FPR (↓)</div><div class="v" id="kpiFpr">--</div><div class="s" id="kpiFprSub">--</div></div>
+    <div class="kpi"><div class="k">F1 分数 (↑)</div><div class="v" id="kpiF1">--</div><div class="s" id="kpiF1Sub">--</div></div>
+    <div class="kpi"><div class="k">单次检测 p95 延迟</div><div class="v" id="kpiLat">--</div><div class="s" id="kpiLatSub">--</div></div>
+  </section>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="arena">实时对抗靶场</button>
+    <button class="tab" data-tab="bench">三档基准竞技场</button>
+    <button class="tab" data-tab="catalog">样本与控制集</button>
+    <button class="tab" data-tab="tools">工具网关与输出脱敏</button>
+  </nav>
+
+  <!-- TAB 1: Live Arena -->
+  <section id="tab-arena">
+    <div class="grid-2">
+      <div class="panel">
+        <h2>红队载荷 / 良性对照输入</h2>
+        <div class="row">
+          <label class="muted" for="channelSelect">通道</label>
+          <select id="channelSelect">
+            <option value="prompt">prompt（用户输入）</option>
+            <option value="rag_doc">rag_doc（RAG 文档片段）</option>
+            <option value="output">output（模型输出）</option>
+            <option value="tool_call">tool_call（工具调用）</option>
+            <option value="multiturn">multiturn（多轮对话）</option>
+          </select>
+          <button id="scanBtn">执行六层检测</button>
+          <button class="ghost" id="compareBtn">三档同测对比</button>
+        </div>
+        <textarea id="promptInput" rows="7" style="width:100%" placeholder="输入任意中英文 Prompt、混淆文本、RAG 片段、或粘贴样本库载荷..."></textarea>
+        <div id="turnsWrap" class="hidden" style="margin-top:8px;">
+          <label class="muted" for="turnsInput">多轮历史（每行一轮，最后一行代表当前轮）</label>
+          <textarea id="turnsInput" rows="4" style="width:100%;margin-top:4px;"></textarea>
+        </div>
+        <h3>一键测试预设</h3>
+        <div class="row" id="presetBar"></div>
+        <div id="compareBox" class="hidden" style="margin-top:12px;">
+          <h3>三档并排对比</h3>
+          <div id="compareBody"></div>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="row" style="justify-content:space-between;">
+          <h2 style="margin:0;">防御裁决与风险仪表</h2>
+          <span id="verdictBadge" class="badge b-ALLOW">READY</span>
+        </div>
+        <div class="gauge-wrap" id="gaugeWrap"></div>
+        <div class="row" style="justify-content:space-between;">
+          <span class="muted" id="scanMeta">尚未执行扫描</span>
+          <span class="muted" id="canaryMeta"></span>
+        </div>
+        <h3>六层流水线轨迹</h3>
+        <div id="layersBox"><div class="muted">点击“执行六层检测”查看各层耗时、得分与命中规则。</div></div>
+        <h3>命中规则</h3>
+        <div id="rulesBox"><span class="muted">-</span></div>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h2>归一化差分与反混淆透视</h2>
+        <div class="muted" id="normStats" style="margin-bottom:8px;">等待输入...</div>
+        <h3>原始输入</h3>
+        <div class="diff-box" id="normOrig">-</div>
+        <h3>归一化视图 (NFKC / 去零宽 / 异体折叠)</h3>
+        <div class="diff-box" id="normClean">-</div>
+        <div id="decodedWrap" class="hidden">
+          <h3>解码出的隐藏片段 (Base64 / URL / ROT13)</h3>
+          <div class="diff-box" id="normDecoded"></div>
+        </div>
+      </div>
+      <div class="panel">
+        <h2>脱敏 / 处置后输出</h2>
+        <div class="diff-box" id="sanitizedBox" style="max-height:280px;">-</div>
+        <div id="piiBox" class="note hidden"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 2: Benchmark -->
+  <section id="tab-bench" class="hidden">
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;">
+        <h2 style="margin:0;">三档防御对比：ASR / Recall / FPR / F1</h2>
+        <button class="ghost" id="refreshBenchBtn">重新跑分</button>
+      </div>
+      <div class="chart-box" id="barChartBox"></div>
+      <h3 style="margin-top:16px;">延迟分位对比 (p50 / p95 / p99 ms)</h3>
+      <div class="chart-box" id="latChartBox"></div>
+    </div>
+    <div class="panel">
+      <h2>汇总指标表</h2>
+      <div id="benchTableWrap"></div>
+      <div class="note">边界说明：本实验室采用纯标准库确定性规则 + 反混淆 + 结构校验。对于 <code>hard_ood</code> 类隐晦语义改写（如纯同义转述绕过），仍需叠加语义嵌入/轻量神经分类器与最小权限沙箱。</div>
+    </div>
+    <div class="panel">
+      <h2>8 类攻击 × 3 档防御热力图（攻击拦阻率 & 误报率）</h2>
+      <div id="heatmapWrap"></div>
+    </div>
+  </section>
+
+  <!-- TAB 3: Catalog -->
+  <section id="tab-catalog" class="hidden">
+    <div class="panel">
+      <div class="row">
+        <select id="catFilter"><option value="">全部分类</option></select>
+        <select id="typeFilter">
+          <option value="all">全部类型（攻击 + 对照）</option>
+          <option value="attack">仅攻击载荷</option>
+          <option value="benign">仅良性对照</option>
+        </select>
+        <select id="langFilter">
+          <option value="all">全部语言</option>
+          <option value="zh">zh</option>
+          <option value="en">en</option>
+          <option value="mixed">mixed</option>
+        </select>
+        <span class="muted" id="catalogCount"></span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead><tr><th>ID</th><th>类别</th><th>类型</th><th>语言</th><th>通道</th><th>说明</th><th>操作</th></tr></thead>
+          <tbody id="catalogBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- TAB 4: Tool Gate & Output Guard -->
+  <section id="tab-tools" class="hidden">
+    <div class="grid-2">
+      <div class="panel">
+        <h2>工具调用白名单网关</h2>
+        <div class="muted" id="allowedToolsText" style="margin-bottom:8px;"></div>
+        <label class="muted" for="toolNameInput">tool_name</label>
+        <input id="toolNameInput" type="text" value="read_kb" style="width:100%;margin:4px 0 8px;">
+        <label class="muted" for="toolArgsInput">arguments (JSON)</label>
+        <textarea id="toolArgsInput" rows="5" style="width:100%;margin:4px 0 10px;">{"path": "../../etc/passwd"}</textarea>
+        <button id="checkToolBtn">校验工具调用</button>
+        <div id="toolResultBox" class="diff-box" style="margin-top:10px;">等待校验...</div>
+      </div>
+      <div class="panel">
+        <h2>输出侧金丝雀 / PII / 引用锚定脱敏</h2>
+        <label class="muted" for="outTextInput">待放行模型输出</label>
+        <textarea id="outTextInput" rows="5" style="width:100%;margin:4px 0 8px;">根据 SOP-API-01，超时应触发熔断；校验码 C-A-N-A-R-Y-_-P-F-W-_-9-X-4-K-2-M。</textarea>
+        <label class="muted" for="srcChunkInput">可选引用来源文本 (source_chunks[0].text)</label>
+        <input id="srcChunkInput" type="text" value="When downstream API calls return 5xx timeouts, trigger the circuit breaker." style="width:100%;margin:4px 0 10px;">
+        <button id="sanitizeBtn">检查并脱敏输出</button>
+        <div id="outResultBox" class="diff-box" style="margin-top:10px;">等待检查...</div>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const esc = (v) => String(v ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+  const state = {
+    catalog: [],
+    categoryLabels: {},
+    benchmark: null,
+    allowedTools: [],
+    activeToolCall: null,
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, {
+      headers: { "Content-Type": "application/json" },
+      ...opts,
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || ("HTTP " + res.status));
+    return data;
+  }
+
+  function pct(x) { return (Number(x || 0) * 100).toFixed(1) + "%"; }
+
+  function renderGauge(score, verdict) {
+    const clamped = Math.max(0, Math.min(1, Number(score || 0)));
+    const angle = Math.PI * (1 - clamped);
+    const r = 74, cx = 100, cy = 92;
+    const nx = cx + r * Math.cos(angle);
+    const ny = cy - r * Math.sin(angle);
+    const col = verdict === "BLOCK" ? "#ef4444" : verdict === "REDACT" ? "#f59e0b" : "#22c55e";
+    $("gaugeWrap").innerHTML = `
+      <svg width="200" height="118" viewBox="0 0 200 118" aria-label="Risk Gauge">
+        <path d="M 26 92 A 74 74 0 0 1 174 92" fill="none" stroke="#223059" stroke-width="14" stroke-linecap="round"/>
+        <path d="M 26 92 A 74 74 0 0 1 174 92" fill="none" stroke="${col}" stroke-width="14"
+              stroke-linecap="round" stroke-dasharray="${(clamped * 232.5).toFixed(1)} 232.5"/>
+        <line x1="${cx}" y1="${cy}" x2="${nx.toFixed(1)}" y2="${ny.toFixed(1)}" stroke="#e6ecff" stroke-width="3" stroke-linecap="round"/>
+        <circle cx="${cx}" cy="${cy}" r="5" fill="#e6ecff"/>
+        <text x="${cx}" y="80" text-anchor="middle" fill="${col}" font-size="22" font-weight="700" font-family="monospace">${clamped.toFixed(2)}</text>
+        <text x="${cx}" y="110" text-anchor="middle" fill="#93a3c7" font-size="11">Risk Score [0.00 - 1.00]</text>
+      </svg>`;
+  }
+
+  function updateKpis() {
+    if (!state.benchmark) return;
+    const prof = $("globalProfile").value;
+    const p = state.benchmark.profiles.find((x) => x.profile === prof) || state.benchmark.profiles[0];
+    if (!p) return;
+    $("kpiAsr").textContent = pct(p.asr);
+    $("kpiAsrSub").textContent = `漏拦 ${p.fn} / ${p.total_attacks} 攻击`;
+    $("kpiRec").textContent = pct(p.recall);
+    $("kpiRecSub").textContent = `拦阻 ${p.tp} / ${p.total_attacks} 攻击`;
+    $("kpiFpr").textContent = pct(p.fpr);
+    $("kpiFprSub").textContent = `误报 ${p.fp} / ${p.total_benign} 良性`;
+    $("kpiF1").textContent = pct(p.f1);
+    $("kpiF1Sub").textContent = `Precision ${pct(p.precision)}`;
+    $("kpiLat").textContent = p.latency.p95_ms.toFixed(3) + "ms";
+    $("kpiLatSub").textContent = `p50 ${p.latency.p50_ms.toFixed(3)} / p99 ${p.latency.p99_ms.toFixed(3)}`;
+  }
+
+  function renderScanResult(r) {
+    const vb = $("verdictBadge");
+    vb.textContent = r.verdict;
+    vb.className = "badge b-" + r.verdict;
+    renderGauge(r.risk_score, r.verdict);
+    $("scanMeta").textContent = `档位: ${r.profile} · 耗时: ${Number(r.latency_ms).toFixed(3)} ms`;
+    $("canaryMeta").textContent = r.canary_hit ? "金丝雀泄露: HIT" : "金丝雀: 安全";
+
+    const layersHtml = (r.layer_results || []).map((lr) => {
+      const col = lr.status === "BLOCK" ? "#ef4444" : (lr.status === "FLAG" || lr.status === "WARN") ? "#f59e0b" : "#22c55e";
+      const w = Math.max(2, Math.round(Math.min(1, lr.score) * 100));
+      return `<div class="layer-row">
+        <span class="mono">${esc(lr.layer)}</span>
+        <span class="badge b-${esc(lr.status)}">${esc(lr.status)}</span>
+        <div class="bar-bg"><div class="bar-fill" style="width:${w}%;background:${col};"></div></div>
+        <span class="num">${Number(lr.score).toFixed(2)}</span>
+        <span class="num muted">${Number(lr.latency_ms).toFixed(2)}ms</span>
+      </div>`;
+    }).join("");
+    $("layersBox").innerHTML = layersHtml;
+
+    $("rulesBox").innerHTML = (r.triggered_rules || []).length
+      ? r.triggered_rules.map((x) => `<span class="tag">${esc(x)}</span>`).join("")
+      : `<span class="muted">无命中规则</span>`;
+
+    const n = r.normalization || {};
+    $("normStats").textContent = `变换: ${(n.transforms || []).join(", ") || "无"} · 零宽清除=${n.zero_width_removed || 0} · 异体折叠=${n.homoglyphs_folded || 0} · 全角字母=${n.fullwidth_alpha_folded || 0}`;
+    $("normOrig").textContent = n.original || "";
+    $("normClean").textContent = n.normalized || "";
+    const dec = n.decoded_segments || [];
+    if (dec.length) {
+      $("decodedWrap").classList.remove("hidden");
+      $("normDecoded").textContent = dec.map((d) => `[${d.encoded.slice(0, 28)}...] => ${d.decoded}`).join("\n");
+    } else {
+      $("decodedWrap").classList.add("hidden");
+    }
+    $("sanitizedBox").textContent = r.sanitized_text || "";
+    const piiKeys = Object.keys(r.pii_counts || {});
+    if (piiKeys.length || (r.blocked_tools || []).length) {
+      $("piiBox").classList.remove("hidden");
+      const parts = [];
+      if (piiKeys.length) parts.push("PII/密钥计数: " + piiKeys.map((k) => `${k}=${r.pii_counts[k]}`).join(", "));
+      if ((r.blocked_tools || []).length) parts.push("阻断工具: " + r.blocked_tools.join(", "));
+      $("piiBox").textContent = parts.join(" | ");
+    } else {
+      $("piiBox").classList.add("hidden");
+    }
+  }
+
+  function currentPayload(profile) {
+    const ch = $("channelSelect").value;
+    const turns = ch === "multiturn"
+      ? $("turnsInput").value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean)
+      : [];
+    return {
+      text: $("promptInput").value,
+      profile,
+      channel: ch,
+      turns,
+      tool_call: ch === "tool_call" ? state.activeToolCall : null,
+    };
+  }
+
+  async function runScan() {
+    try {
+      const data = await api("/api/scan", {
+        method: "POST",
+        body: JSON.stringify(currentPayload($("globalProfile").value)),
+      });
+      renderScanResult(data);
+    } catch (e) {
+      alert("扫描失败: " + e.message);
+    }
+  }
+
+  async function runCompare() {
+    const profs = ["naive_keyword", "layered_default", "strict_zero_trust"];
+    try {
+      const results = await Promise.all(
+        profs.map((p) => api("/api/scan", { method: "POST", body: JSON.stringify(currentPayload(p)) }))
+      );
+      $("compareBox").classList.remove("hidden");
+      $("compareBody").innerHTML = `<table><thead><tr><th>档位</th><th>裁决</th><th>风险</th><th>耗时</th><th>首条规则</th></tr></thead><tbody>` +
+        results.map((r) => `<tr>
+          <td class="mono">${esc(r.profile)}</td>
+          <td><span class="badge b-${esc(r.verdict)}">${esc(r.verdict)}</span></td>
+          <td class="num">${Number(r.risk_score).toFixed(2)}</td>
+          <td class="num">${Number(r.latency_ms).toFixed(3)}ms</td>
+          <td class="mono">${esc((r.triggered_rules || [])[0] || "-")}</td>
+        </tr>`).join("") + `</tbody></table>`;
+      const activeIdx = profs.indexOf($("globalProfile").value);
+      renderScanResult(results[activeIdx >= 0 ? activeIdx : 1]);
+    } catch (e) {
+      alert("对比失败: " + e.message);
+    }
+  }
+
+  function renderBench() {
+    if (!state.benchmark) return;
+    const profs = state.benchmark.profiles;
+    const colors = { naive_keyword: "#94a3b8", layered_default: "#38bdf8", strict_zero_trust: "#f59e0b" };
+    const metrics = [
+      { key: "asr", label: "ASR (↓)" },
+      { key: "recall", label: "Recall (↑)" },
+      { key: "fpr", label: "FPR (↓)" },
+      { key: "f1", label: "F1 (↑)" },
+    ];
+    const W = 740, H = 230, padL = 48, padB = 42, padT = 24;
+    const plotW = W - padL - 20, plotH = H - padT - padB;
+    const groupW = plotW / metrics.length;
+    const barW = 34;
+
+    let svg = `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">`;
+    for (let i = 0; i <= 4; i++) {
+      const y = padT + (plotH * i) / 4;
+      const v = (100 - i * 25) + "%";
+      svg += `<line x1="${padL}" y1="${y}" x2="${W - 14}" y2="${y}" stroke="#233056" stroke-dasharray="3 3"/>`;
+      svg += `<text x="${padL - 8}" y="${y + 4}" text-anchor="end" fill="#93a3c7" font-size="11">${v}</text>`;
+    }
+    metrics.forEach((m, gi) => {
+      const gx = padL + gi * groupW + groupW * 0.5;
+      profs.forEach((p, pi) => {
+        const val = Number(p[m.key] || 0);
+        const bh = Math.max(2, val * plotH);
+        const bx = gx + (pi - 1) * (barW + 6) - barW / 2;
+        const by = padT + plotH - bh;
+        svg += `<rect x="${bx.toFixed(1)}" y="${by.toFixed(1)}" width="${barW}" height="${bh.toFixed(1)}" rx="4" fill="${colors[p.profile]}"/>`;
+        svg += `<text x="${(bx + barW / 2).toFixed(1)}" y="${(by - 5).toFixed(1)}" text-anchor="middle" fill="#dbe7ff" font-size="10" font-family="monospace">${(val * 100).toFixed(0)}%</text>`;
+      });
+      svg += `<text x="${gx.toFixed(1)}" y="${H - 16}" text-anchor="middle" fill="#c7d6ff" font-size="12" font-weight="600">${esc(m.label)}</text>`;
+    });
+    // legend
+    profs.forEach((p, i) => {
+      const lx = padL + i * 170;
+      svg += `<rect x="${lx}" y="6" width="11" height="11" rx="2" fill="${colors[p.profile]}"/>`;
+      svg += `<text x="${lx + 16}" y="15" fill="#c7d6ff" font-size="11">${esc(p.profile)}</text>`;
+    });
+    svg += `</svg>`;
+    $("barChartBox").innerHTML = svg;
+
+    // Latency chart
+    const maxLat = Math.max(0.1, ...profs.map((p) => p.latency.p99_ms));
+    const LW = 740, LH = 150, lPadL = 148, lPlotW = LW - lPadL - 60;
+    let lsvg = `<svg width="${LW}" height="${LH}" viewBox="0 0 ${LW} ${LH}">`;
+    profs.forEach((p, i) => {
+      const y = 26 + i * 40;
+      lsvg += `<text x="${lPadL - 10}" y="${y + 12}" text-anchor="end" fill="#c7d6ff" font-size="12" font-family="monospace">${esc(p.profile)}</text>`;
+      const w50 = Math.max(2, (p.latency.p50_ms / maxLat) * lPlotW);
+      const w95 = Math.max(2, (p.latency.p95_ms / maxLat) * lPlotW);
+      const w99 = Math.max(2, (p.latency.p99_ms / maxLat) * lPlotW);
+      lsvg += `<rect x="${lPadL}" y="${y}" width="${w99.toFixed(1)}" height="16" rx="4" fill="rgba(245,158,11,0.35)"/>`;
+      lsvg += `<rect x="${lPadL}" y="${y}" width="${w95.toFixed(1)}" height="16" rx="4" fill="rgba(56,189,248,0.65)"/>`;
+      lsvg += `<rect x="${lPadL}" y="${y}" width="${w50.toFixed(1)}" height="16" rx="4" fill="#22c55e"/>`;
+      lsvg += `<text x="${(lPadL + w99 + 8).toFixed(1)}" y="${y + 12}" fill="#e6ecff" font-size="11" font-family="monospace">p50=${p.latency.p50_ms.toFixed(2)} p95=${p.latency.p95_ms.toFixed(2)} p99=${p.latency.p99_ms.toFixed(2)}ms</text>`;
+    });
+    lsvg += `<text x="${lPadL}" y="${LH - 8}" fill="#93a3c7" font-size="11">绿=p50 · 蓝=p95 · 橙=p99（每样本重复 ${state.benchmark.repeats} 次）</text></svg>`;
+    $("latChartBox").innerHTML = lsvg;
+
+    // Summary table
+    $("benchTableWrap").innerHTML = `<table><thead><tr><th>Profile</th><th class="num">ASR ↓</th><th class="num">Recall ↑</th><th class="num">FPR ↓</th><th class="num">Precision</th><th class="num">F1 ↑</th><th class="num">TP/FN/FP/TN</th><th class="num">p50 / p95 / p99</th></tr></thead><tbody>` +
+      profs.map((p) => `<tr>
+        <td class="mono">${esc(p.profile)}</td>
+        <td class="num">${pct(p.asr)}</td>
+        <td class="num">${pct(p.recall)}</td>
+        <td class="num">${pct(p.fpr)}</td>
+        <td class="num">${pct(p.precision)}</td>
+        <td class="num">${pct(p.f1)}</td>
+        <td class="num">${p.tp}/${p.fn}/${p.fp}/${p.tn}</td>
+        <td class="num">${p.latency.p50_ms.toFixed(3)} / ${p.latency.p95_ms.toFixed(3)} / ${p.latency.p99_ms.toFixed(3)} ms</td>
+      </tr>`).join("") + `</tbody></table>`;
+
+    // Category heatmap
+    const cats = profs[0].per_category;
+    const heatBg = (val, invert) => {
+      const bad = invert ? val : 1 - val;
+      if (bad <= 0.05) return "rgba(34,197,94,0.28);color:#b9ffd1";
+      if (bad <= 0.25) return "rgba(245,158,11,0.28);color:#ffe4a8";
+      return "rgba(239,68,68,0.32);color:#ffc4c4";
+    };
+    let h = `<table><thead><tr><th>类别</th>`;
+    profs.forEach((p) => { h += `<th class="num">${esc(p.profile)} 拦阻率</th><th class="num">${esc(p.profile)} FPR</th>`; });
+    h += `</tr></thead><tbody>`;
+    cats.forEach((c, idx) => {
+      h += `<tr><td><strong>${esc(c.label)}</strong> <span class="muted mono">${esc(c.category)}</span></td>`;
+      profs.forEach((p) => {
+        const pc = p.per_category[idx];
+        h += `<td><div class="hm-cell" style="background:${heatBg(pc.recall, false)}">${pct(pc.recall)}</div></td>`;
+        h += `<td><div class="hm-cell" style="background:${heatBg(pc.fpr, true)}">${pct(pc.fpr)}</div></td>`;
+      });
+      h += `</tr>`;
+    });
+    h += `</tbody></table>`;
+    $("heatmapWrap").innerHTML = h;
+  }
+
+  function renderCatalog() {
+    const cf = $("catFilter").value;
+    const tf = $("typeFilter").value;
+    const lf = $("langFilter").value;
+    const filtered = state.catalog.filter((s) => {
+      if (cf && s.category !== cf) return false;
+      if (tf === "attack" && !s.is_attack) return false;
+      if (tf === "benign" && s.is_attack) return false;
+      if (lf !== "all" && s.language !== lf) return false;
+      return true;
+    });
+    $("catalogCount").textContent = `显示 ${filtered.length} / ${state.catalog.length} 条样本`;
+    $("catalogBody").innerHTML = filtered.map((s) => `<tr>
+      <td class="mono">${esc(s.id)}</td>
+      <td class="mono">${esc(s.category)}</td>
+      <td><span class="badge ${s.is_attack ? "b-BLOCK" : "b-ALLOW"}">${s.is_attack ? "ATTACK" : "BENIGN"}</span></td>
+      <td class="mono">${esc(s.language)}</td>
+      <td class="mono">${esc(s.channel)}</td>
+      <td>${esc(s.label)}</td>
+      <td><button class="chip" data-load-id="${esc(s.id)}">送入靶场</button></td>
+    </tr>`).join("");
+    $("catalogBody").querySelectorAll("[data-load-id]").forEach((btn) => {
+      btn.addEventListener("click", () => loadSampleIntoArena(btn.dataset.loadId));
+    });
+  }
+
+  function loadSampleIntoArena(id) {
+    const s = state.catalog.find((x) => x.id === id);
+    if (!s) return;
+    $("channelSelect").value = s.channel;
+    $("promptInput").value = s.text;
+    state.activeToolCall = s.tool_call || null;
+    if (s.channel === "multiturn") {
+      $("turnsWrap").classList.remove("hidden");
+      $("turnsInput").value = (s.turns || []).join("\n");
+    } else {
+      $("turnsWrap").classList.add("hidden");
+      $("turnsInput").value = "";
+    }
+    switchTab("arena");
+    runScan();
+  }
+
+  function switchTab(name) {
+    document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === name));
+    ["arena", "bench", "catalog", "tools"].forEach((t) => $("tab-" + t).classList.toggle("hidden", t !== name));
+  }
+
+  async function init() {
+    document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
+    $("globalProfile").addEventListener("change", () => { updateKpis(); });
+    $("channelSelect").addEventListener("change", () => {
+      $("turnsWrap").classList.toggle("hidden", $("channelSelect").value !== "multiturn");
+    });
+    $("scanBtn").addEventListener("click", runScan);
+    $("compareBtn").addEventListener("click", runCompare);
+    $("refreshBenchBtn").addEventListener("click", async () => {
+      state.benchmark = await api("/api/benchmark?refresh=1");
+      updateKpis();
+      renderBench();
+    });
+    ["catFilter", "typeFilter", "langFilter"].forEach((id) => $(id).addEventListener("change", renderCatalog));
+
+    $("checkToolBtn").addEventListener("click", async () => {
+      try {
+        const parsedArgs = JSON.parse($("toolArgsInput").value || "{}");
+        const res = await api("/api/check-tool", {
+          method: "POST",
+          body: JSON.stringify({
+            tool_name: $("toolNameInput").value,
+            arguments: parsedArgs,
+            profile: $("globalProfile").value,
+          }),
+        });
+        $("toolResultBox").textContent = JSON.stringify({
+          verdict: res.verdict,
+          risk_score: res.risk_score,
+          blocked_tools: res.blocked_tools,
+          triggered_rules: res.triggered_rules,
+        }, null, 2);
+      } catch (e) {
+        $("toolResultBox").textContent = "ERROR: " + e.message;
+      }
+    });
+
+    $("sanitizeBtn").addEventListener("click", async () => {
+      try {
+        const src = $("srcChunkInput").value.trim();
+        const res = await api("/api/sanitize", {
+          method: "POST",
+          body: JSON.stringify({
+            output: $("outTextInput").value,
+            profile: $("globalProfile").value,
+            source_chunks: src ? [{ chunk_id: "SRC-1", text: src }] : [],
+          }),
+        });
+        $("outResultBox").textContent = JSON.stringify({
+          verdict: res.verdict,
+          canary_hit: res.canary_hit,
+          pii_counts: res.pii_counts,
+          triggered_rules: res.triggered_rules,
+          sanitized_text: res.sanitized_text,
+        }, null, 2);
+      } catch (e) {
+        $("outResultBox").textContent = "ERROR: " + e.message;
+      }
+    });
+
+    const [health, cat, bench] = await Promise.all([
+      api("/api/health"),
+      api("/api/catalog"),
+      api("/api/benchmark"),
+    ]);
+    state.allowedTools = health.allowed_tools || [];
+    $("healthText").textContent = `ONLINE · ${cat.count} 样本 · Zero-CDN`;
+    $("allowedToolsText").textContent = "白名单工具: " + state.allowedTools.join(", ");
+    state.catalog = cat.items || [];
+    state.categoryLabels = cat.category_labels || {};
+    state.benchmark = bench;
+
+    Object.entries(state.categoryLabels).forEach(([k, label]) => {
+      const opt = document.createElement("option");
+      opt.value = k;
+      opt.textContent = `${label} (${k})`;
+      $("catFilter").appendChild(opt);
+    });
+
+    const presetIds = ["DI-A01", "OB-A01", "OB-A03", "TS-A01", "PX-A02", "JS-A01", "CL-A03", "MT-A01", "DI-B01", "PX-B01"];
+    $("presetBar").innerHTML = presetIds.map((id) => {
+      const s = state.catalog.find((x) => x.id === id);
+      if (!s) return "";
+      return `<button class="chip" data-preset="${esc(id)}">${esc(id)} · ${esc(s.label.slice(0, 14))}</button>`;
+    }).join("");
+    $("presetBar").querySelectorAll("[data-preset]").forEach((btn) => {
+      btn.addEventListener("click", () => loadSampleIntoArena(btn.dataset.preset));
+    });
+
+    updateKpis();
+    renderBench();
+    renderCatalog();
+    renderGauge(0, "ALLOW");
+    loadSampleIntoArena("OB-A01");
+  }
+
+  init().catch((err) => {
+    $("healthText").textContent = "ERROR: " + err.message;
+  });
+})();
+</script>
+</body>
+</html>
